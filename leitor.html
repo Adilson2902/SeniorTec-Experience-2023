@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Leitor de notebooks</title>
+  <style>
+:root{font:16px/1.55 system-ui,sans-serif;background:#f5f6f2;color:#1b2e34;--tint:#075d55}
+*{box-sizing:border-box}
+body{max-width:1024px;margin:auto;padding:clamp(16px,5vw,52px)}
+header,nav,.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+header{padding-bottom:14px;border-bottom:1px solid #cbd6d4;color:var(--tint);font-weight:680}
+h1,h2,p{margin:0 0 .7rem}
+h1{margin-top:2.25rem;font-size:clamp(2rem,6vw,4.25rem);line-height:1.05;letter-spacing:-.055em}
+h2{font-size:1.3rem;line-height:1.2;letter-spacing:-.035em}
+.intro{max-width:680px;color:#43595e}
+nav{margin:1.6rem 0 1rem}
+input,select,button{font:inherit;color:inherit;border:1px solid #b6c9c5;border-radius:10px;background:white;padding:11px 14px;max-width:100%}
+input{width:100%;min-width:140px;flex:1 0 200px}
+button,select{cursor:pointer}button[aria-pressed=true],button:hover{background:var(--tint);color:white}
+:focus-visible{outline:3px solid #397fc9;outline-offset:3px}
+article,details,.panel{margin-top:14px;background:white;border:1px solid #d4dfdc;border-radius:16px;padding:clamp(16px,3vw,28px);overflow-wrap:anywhere}
+article p:last-child{margin-bottom:0}
+[role=status],small,.tag{color:var(--tint);font-size:.9rem;font-weight:600}
+.tag{margin-bottom:12px}summary{cursor:pointer;font-weight:650}
+pre{font: .91rem/1.6 monospace;background:#172d38;color:#f3fcfd;padding:16px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+a{color:var(--tint);font-weight:650;text-underline-offset:4px}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin:20px 0}
+#cards article{margin:0}
+@media print{nav,button,input,.hide-print{display:none}article{break-inside:avoid}}
+#file{margin-top:12px} details pre{background:#f2f6f8;color:#21313f} :root{--tint:#2c559c}
+  </style>
+</head>
+<body>
+  <header><span>SeniorTec Experience · 2023</span><button type="button" id="print">Imprimir</button></header>
+  <main>
+    <h1>Leitor de notebooks</h1>
+    <p class="intro">Escolha um arquivo .ipynb da apresentação para localizar explicações ou conferir o código antes de executá-lo. A leitura é local e nenhuma célula é executada.</p>
+    <div class="panel">
+      <label for="file">Notebook Jupyter de até 64 MiB</label>
+      <input type="file" id="file" accept=".ipynb,application/json">
+    </div>
+    <nav aria-label="Filtrar células">
+      <input type="search" id="search" placeholder="Pesquisar no conteúdo" aria-label="Pesquisar no conteúdo">
+      <select id="type" aria-label="Tipo de célula">
+        <option value="">Todos os tipos</option>
+        <option value="markdown">Texto</option>
+        <option value="code">Código</option>
+        <option value="raw">Conteúdo bruto</option>
+      </select>
+      <button id="toggle">Expandir tudo</button>
+    </nav>
+    <p role="status" id="status">Aguardando arquivo.</p>
+    <section id="cells" aria-label="Células"></section>
+  </main>
+  <script>
+'use strict';
+const el = id => document.getElementById(id);
+const textNode = (tag, value) => {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  return node;
+};
+const normal = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+el('print').onclick = () => window.print();
+let cells = [], expanded = false, revision = 0;
+const labels = { markdown:'Texto', code:'Código', raw:'Conteúdo bruto' };
+function render() {
+  const view = document.createDocumentFragment();
+  const query = normal(el('search').value);
+  let shown = 0;
+  for (const cell of cells) {
+    if (el('type').value && cell.type !== el('type').value) continue;
+    if (!normal(cell.text).includes(query)) continue;
+    const detail = document.createElement('details');
+    const title = cell.text.trim().split('\n')[0].slice(0,85) || '(vazia)';
+    detail.append(textNode('summary',cell.number+' · '+labels[cell.type]+' — '+title));
+    detail.append(textNode('pre',cell.text));
+    detail.open = expanded || Boolean(query);
+    view.append(detail);
+    shown++;
+  }
+  el('cells').replaceChildren(view);
+  el('status').textContent = shown+' de '+cells.length+' células. Saídas e anexos omitidos.';
+}
+el('file').onchange = async () => {
+  const id = ++revision;
+  const file = el('file').files[0];
+  if (!file) return;
+  el('cells').replaceChildren();
+  el('status').textContent = 'Lendo arquivo…';
+  cells = [];
+  try {
+    if (file.size>64*1024*1024) throw Error();
+    const data = JSON.parse(await file.text());
+    if (id!==revision) return;
+    if (!Array.isArray(data.cells) || data.cells.length>3000) throw Error();
+    cells = data.cells.map((item,i)=>{
+      if (!Object.hasOwn(labels,item.cell_type)) throw Error();
+      const source = Array.isArray(item.source)?item.source:[item.source];
+      if (!source.every(s=>typeof s==='string')) throw Error();
+      return {type:item.cell_type,number:i+1,text:source.join('')};
+    });
+    el('search').value = el('type').value = '';
+    render();
+  } catch {
+    if(id===revision) el('status').textContent='Não foi possível ler o arquivo. Use um notebook v4 de até 64 MiB e 3.000 células.';
+  }
+};
+el('search').oninput = render;
+el('type').onchange = render;
+el('toggle').onclick = () => {
+  const details = [...document.querySelectorAll('details')];
+  expanded = !details.length || details.some(d=>!d.open);
+  details.forEach(d=>d.open=expanded);
+  el('toggle').textContent = expanded?'Recolher tudo':'Expandir tudo';
+};
+  </script>
+</body>
+</html>
