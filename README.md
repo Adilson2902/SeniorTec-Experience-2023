@@ -4,6 +4,10 @@
 
 Material da apresentação sobre geração de imagens. Os notebooks separam o estudo de inversão textual do ciclo de predição com Stable Diffusion.
 
+## Navegar por seções no leitor
+
+Ao abrir um notebook v4, use o filtro de seção para ir de um título ao seguinte. O leitor reconhece títulos Markdown no início da célula, do nível 1 ao 6. A pesquisa percorre todas as páginas da seção e pode ser combinada com o tipo de célula. O leitor mostra até 40 resultados por página. Para imprimir o conteúdo, expanda as células desejadas na página atual.
+
 ## Por onde começar
 
 - [Vini_slides_seniortech.pdf](./Vini_slides_seniortech.pdf)
